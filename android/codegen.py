@@ -12,7 +12,7 @@ def build_epoch():
 
 
 def generate(destination, package_arch="arm64"):
-    if package_arch not in ("arm64", "x86_64"):
+    if package_arch not in ("arm64", "arm32", "x86_64"):
         raise ValueError("Unsupported Android package architecture")
     root=Path(__file__).resolve().parents[1]
     target=Path(destination)/"org/reloq/tts"

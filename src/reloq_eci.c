@@ -200,6 +200,7 @@ struct reloq_eci_engine {
     struct reloq_eci_dictionary *dictionaries,*active_dictionary;
     struct reloq_eci_dictionary *language_dictionaries[ECI_LANGUAGE_COUNT];
     int high_rate_profile;
+    int wideband_split;
     int error;
     int last_synthesis_error;
     int failure_stage;
@@ -976,6 +977,7 @@ int ECICALL eciSynthesize(ECIHand handle)
      * not let stale saved A/B settings change speech in any ECI host. */
     (void)reloq_session_high_rate_profile(e->text_session,3);
     (void)reloq_session_mellow_mode(e->text_session,e->mellow_mode);
+    (void)reloq_session_wideband_split(e->text_session,e->wideband_split);
     (void)reloq_session_text_loudness(e->text_session,
         e->voice_mode==RELOQ_ECI_VOICE_GENERIC);
     struct reloq61_text_options previous_options=reloq61_text_options_scope(
@@ -1042,6 +1044,7 @@ int ECICALL eciSynthesize(ECIHand handle)
             if(!next){result=RELOQ_ECI_MEMORY;goto done;}
             (void)reloq_session_high_rate_profile(next,3);
             (void)reloq_session_mellow_mode(next,e->mellow_mode);
+            (void)reloq_session_wideband_split(next,e->wideband_split);
             (void)reloq_session_text_loudness(next,1);
             lock_session(&e->session_lock);saved_text_session=e->text_session;e->text_session=next;unlock_session(&e->session_lock);
         }
@@ -1376,6 +1379,17 @@ int ECICALL eciSynthesize(ECIHand handle)
             goto done;
         }
     }
+    if (result == RELOQ_ECI_OK) {
+        int fl = reloq_session_flush(e->text_session, send_pcm, &bridge);
+        if (fl != RELOQ_SESSION_OK) {
+            result = fl == RELOQ_SESSION_CANCELLED ||
+                             reloq_session_cancelled(e->text_session) ?
+                         RELOQ_ECI_CANCELLED :
+                     fl == RELOQ_SESSION_SINK && bridge.callback_refused ?
+                         RELOQ_ECI_CALLBACK : RELOQ_ECI_RENDER;
+            goto done;
+        }
+    }
     result = send_indices_until(e, marks, mark_count, &next_mark,
                                 text_bytes);
 done:
@@ -1549,6 +1563,8 @@ int ECICALL eciGetParam(ECIHand handle, int parameter)
     case RELOQ_ECI_BREATHINESS: return e->breathiness;
     case RELOQ_ECI_GENDER: return e->gender;
     case RELOQ_ECI_HIGH_RATE_PROFILE: return e->high_rate_profile;
+    case RELOQ_ECI_WIDEBAND_SPLIT:
+    case 32: return e->wideband_split;
     case RELOQ_ECI_GERMAN_GLIDE_OPENING: return e->german_glide_opening;
     case RELOQ_ECI_GERMAN_GLIDE_BACKNESS: return e->german_glide_backness;
     case RELOQ_ECI_GERMAN_GLIDE_SOFTNESS: return e->german_glide_softness;
@@ -1594,6 +1610,11 @@ int ECICALL eciSetParam(ECIHand handle, int parameter, int value)
     case RELOQ_ECI_HIGH_RATE_PROFILE:
         if(value<0 || value>3)return eci_refuse(e,-1);
         e->high_rate_profile=value;
+        break;
+    case RELOQ_ECI_WIDEBAND_SPLIT:
+    case 32:
+        if(value!=0 && value!=1)return eci_refuse(e,-1);
+        e->wideband_split=value;
         break;
     case RELOQ_ECI_SYNTH_MODE:
         if (value < 0 || value > 1) return eci_refuse(e,-1);

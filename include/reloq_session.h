@@ -59,6 +59,12 @@ float reloq_session_sample_rate(const struct reloq_session *session);
 /* Hearing-trial profile for subsequent utterances, with no PCM resampling. */
 int reloq_session_high_rate_profile(struct reloq_session *,unsigned);
 int reloq_session_mellow_mode(struct reloq_session *,int);
+/* Optional clean-room split-band wideband mode (11.025 kHz partner +
+ * 22.05 kHz 8-formant companion). Applies when sample_rate > 11025 Hz. */
+int reloq_session_wideband_split(struct reloq_session *session, int enabled);
+/* Drain any buffered crossover/resampler tail at end of utterance. */
+int reloq_session_flush(struct reloq_session *session,
+                        reloq_session_pcm_sink sink, void *context);
 /* Set the production text voice's master gain and PCM peak protection.
  * Numeric/reference sessions retain their original output level. */
 int reloq_session_text_loudness(struct reloq_session *,int);

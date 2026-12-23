@@ -8,7 +8,7 @@ final class SettingsBackup {
     private static final Set<String> BOOLS=new HashSet<>(Arrays.asList(
         "androidVoice","androidRate","androidPitch","rateBoost","speedWpmMode",
         "abbreviations","prediction","originalQuestions","reducedPitchDeclination",
-        "mellowMode","originalAcousticClock","eqEnabled","tags","ignoreSSML","wordSegmentation",
+        "mellowMode","widebandSplit","originalAcousticClock","eqEnabled","tags","ignoreSSML","wordSegmentation",
         "camelCase","volumeGain","smartSymbols","readEmoji","nativePauseDefaults","smartEmoji","automaticUpdates"));
     private static final Set<String> INTS=new HashSet<>(Arrays.asList(
         "language","autoBase","profile","numberMode","numberDigitThreshold","volumeGainDb",

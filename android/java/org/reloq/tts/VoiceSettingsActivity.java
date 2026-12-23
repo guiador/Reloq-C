@@ -14,7 +14,7 @@ public final class VoiceSettingsActivity extends Activity {
     private LinearLayout content;
     private TextView tempoHelp;
     private Spinner profiles,rates,pauses,models,numberModes,numberThreshold,volumeGain;
-    private CheckBox androidRate,androidPitch,boost,tags,ignoreSSML,abbreviations,prediction,originalQuestions,mellowMode,originalAcousticClock,wordSegmentation,camelCase,smartSymbols,smartEmoji,readEmoji;
+    private CheckBox androidRate,androidPitch,boost,tags,ignoreSSML,abbreviations,prediction,originalQuestions,mellowMode,widebandSplit,originalAcousticClock,wordSegmentation,camelCase,smartSymbols,smartEmoji,readEmoji;
     private LinearLayout pauseFields;
     private EditText[] pauseInputs;
     private int[] pauseDefaults;
@@ -235,6 +235,7 @@ public final class VoiceSettingsActivity extends Activity {
         rates=select(R.string.sample_rate,new String[]{"8 kHz","11.025 kHz","16 kHz","22.05 kHz",
             "32 kHz","44.1 kHz","48 kHz"},settings.rate);
         mellowMode=check(R.string.mellow_mode,settings.mellowMode);
+        widebandSplit=check(R.string.wideband_split,settings.widebandSplit);
         pauses=select(R.string.pause_mode,getResources().getStringArray(R.array.pause_modes),settings.pauses);
         addPauseFields(settings);
         numberModes=select(R.string.number_mode,getResources().getStringArray(R.array.number_modes),
@@ -343,6 +344,7 @@ public final class VoiceSettingsActivity extends Activity {
         s.originalQuestions=originalQuestions==null?preferences.getBoolean("originalQuestions",false):originalQuestions.isChecked();
         if(pitchDeclination!=null)s.pitchDeclination=pitchDeclination.get();
         s.mellowMode=mellowMode==null?preferences.getBoolean("mellowMode",false):mellowMode.isChecked();
+        s.widebandSplit=widebandSplit==null?preferences.getBoolean("widebandSplit",false):widebandSplit.isChecked();
         s.wordSegmentation=wordSegmentation==null?preferences.getBoolean("wordSegmentation",false):wordSegmentation.isChecked();
         s.camelCase=camelCase==null?preferences.getBoolean("camelCase",false):camelCase.isChecked();
         s.smartSymbols=smartSymbols==null?preferences.getBoolean("smartSymbols",false):smartSymbols.isChecked();

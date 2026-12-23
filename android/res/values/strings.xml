@@ -107,6 +107,7 @@
     <string name="camel_case">Split camel-case words (all languages)</string>
     <string name="original_questions">Use original question intonation</string>
     <string name="mellow_mode">Mellow mode (16 kHz and above)</string>
+    <string name="wideband_split">Wideband split-band (OpenEVV style, 16 kHz and above)</string>
     <string name="original_acoustic_clock">Use original Eloquence acoustic timing for the selected language (5 ms)</string>
     <string name="pitch_hz_mode">Use pitch in hertz</string>
     <string name="pitch_hz_value">Base pitch in hertz</string>

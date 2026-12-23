@@ -22,6 +22,7 @@ final class Preferences {
         s.originalQuestions=p.getBoolean("originalQuestions",false);
         s.pitchDeclination=VoiceSettings.bounded(p.getInt("pitchDeclination",p.getBoolean("reducedPitchDeclination",false)?4:100),0,100);
         s.mellowMode=p.getBoolean("mellowMode",false);
+        s.widebandSplit=p.getBoolean("widebandSplit",false);
         s.volumeGainDb=VoiceSettings.bounded(p.getInt("volumeGainDb",p.getBoolean("volumeGain",false)?3:0),0,12);
         s.wordSegmentation=p.getBoolean("wordSegmentation",false);
         s.camelCase=p.getBoolean("camelCase",false);
@@ -64,6 +65,7 @@ final class Preferences {
             .putBoolean("originalQuestions",s.originalQuestions)
             .putInt("pitchDeclination",VoiceSettings.bounded(s.pitchDeclination,0,100))
             .putBoolean("mellowMode",s.mellowMode)
+            .putBoolean("widebandSplit",s.widebandSplit)
             .putInt("volumeGainDb",VoiceSettings.bounded(s.volumeGainDb,0,12))
             .putBoolean("wordSegmentation",s.wordSegmentation).putBoolean("camelCase",s.camelCase)
             .putBoolean("smartSymbols",s.smartSymbols).putBoolean("smartEmoji",s.smartEmoji)

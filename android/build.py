@@ -24,6 +24,7 @@ ROOT=Path(__file__).absolute().parents[1]
 HERE=ROOT/"android"
 # Android ABI -> (clang target prefix, file tag)
 ABIS={"arm64-v8a":("aarch64-linux-android26","arm64"),
+      "armeabi-v7a":("armv7a-linux-androideabi26","arm32"),
       "x86_64":("x86_64-linux-android26","x86_64")}
 
 def android_version(manifest=HERE/"AndroidManifest.xml"):
@@ -73,7 +74,14 @@ def main():
     if not args.sdk or not args.ndk or not args.java_home:
         parser.error("set --sdk, --ndk and --java-home (or their environment variables)")
     sdk,ndk,java=(x.resolve() for x in (args.sdk,args.ndk,args.java_home))
-    tools=(args.build_tools or sdk/"build-tools/35.0.1").resolve()
+    if args.build_tools:
+        tools=args.build_tools.resolve()
+    else:
+        bt_cur=Path(r"C:\Users\Guillermo\Documents\Codex\Soporte\Herramientas\Android\build-tools-current")
+        if bt_cur.is_dir(): tools=bt_cur.resolve()
+        else:
+            bt_dirs=sorted((sdk/"build-tools").iterdir(), key=lambda p: tuple(int(x) for x in p.name.split(".") if x.isdigit())) if (sdk/"build-tools").is_dir() else []
+            tools=(bt_dirs[-1] if bt_dirs else sdk/"build-tools/35.0.0").resolve()
     android_jar=(args.android_jar or sdk/"platforms/android-35/android.jar").resolve()
     triple,tag=ABIS[args.abi]
     if args.build_dir is None and args.abi!="arm64-v8a":args.build_dir=HERE/f"build-{tag}"
@@ -93,9 +101,9 @@ def main():
     # The linked library has one path for every ABI; relink it each time.
     (ROOT/"eci/libreloq_android.so").unlink(missing_ok=True)
     run("make","-C","eci",f"-j{args.jobs}","libreloq_android.so",
-        f"ANDROID_CC={compiler}",f"ANDROID_AR={ar}",
-        f"ANDROID_BUILD=../{os.path.relpath(build/'native-eci',ROOT)}",
-        f"RULES61_ANDROID=../{os.path.relpath(build/'native-rules/libreloq61.a',ROOT)}",cwd=ROOT)
+        f"ANDROID_CC={compiler.as_posix()}",f"ANDROID_AR={ar.as_posix()}",
+        f"ANDROID_BUILD=../{os.path.relpath(build/'native-eci',ROOT).replace(os.sep,'/')}",
+        f"RULES61_ANDROID=../{os.path.relpath(build/'native-rules/libreloq61.a',ROOT).replace(os.sep,'/')}",cwd=ROOT)
     # An isolated build includes its C objects and archive, not just Java.
     # Refuse a stale archive whose bridge differs from the current object.
     archived=subprocess.check_output([str(ar),"p",str(build/'native-rules/libreloq61.a'),"reloq61_bridge.o"])

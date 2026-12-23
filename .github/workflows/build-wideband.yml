@@ -1,0 +1,98 @@
+name: Build wideband NVDA & Android packages
+
+on:
+  push:
+    branches: [wideband-split]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nvda-windows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install MinGW-w64 cross compilers and gettext
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 gettext
+      - name: Build x64 eci.dll and package x64 NVDA add-on
+        run: |
+          mkdir -p dist
+          make -C eci -j4 WINDOWS_CC=x86_64-w64-mingw32-gcc-posix WINDOWS_OBJDUMP=x86_64-w64-mingw32-objdump PROVIDER_LTO=-flto=4 windows-x64
+          cp eci/eci.dll dist/eci-x64.dll
+          python3 addon/build_synth.py --no-refresh-dictionaries --dll eci/eci.dll --output dist/reloq-c-synth-x64-wideband.nvda-addon
+      - name: Build x86 eci-x86.dll and package x86 NVDA add-on
+        run: |
+          make -C eci -j4 WINDOWS_CC=i686-w64-mingw32-gcc-posix WINDOWS_OBJDUMP=i686-w64-mingw32-objdump PROVIDER_LTO=-flto=4 windows-x86
+          cp eci/eci-x86.dll dist/eci-x86.dll
+          python3 - <<'PY'
+          import zipfile
+          src = "dist/reloq-c-synth-x64-wideband.nvda-addon"
+          dst = "dist/reloq-c-synth-x86-wideband.nvda-addon"
+          dll_bytes = open("dist/eci-x86.dll", "rb").read()
+          replaced = False
+          with zipfile.ZipFile(src, "r") as zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+              for info in zin.infolist():
+                  if info.filename == "synthDrivers/reloqC/eci.dll":
+                      zout.writestr(info, dll_bytes)
+                      replaced = True
+                  else:
+                      zout.writestr(info, zin.read(info.filename))
+          assert replaced, "eci.dll not found inside x64 add-on"
+          print("Built", dst)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reloq-c-nvda-wideband
+          path: |
+            dist/*.nvda-addon
+            dist/eci-*.dll
+          compression-level: 0
+          retention-days: 14
+
+  android-apks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            tag: arm64
+          - abi: armeabi-v7a
+            tag: arm32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install Android SDK and NDK
+        run: sdkmanager 'ndk;30.0.16248370' 'platforms;android-35' 'build-tools;35.0.1'
+      - name: Build signed Android APK (${{ matrix.abi }})
+        run: |
+          python3 android/build.py \
+            --sdk "$ANDROID_HOME" \
+            --ndk "$ANDROID_HOME/ndk/30.0.16248370" \
+            --java-home "$JAVA_HOME" \
+            --abi '${{ matrix.abi }}' \
+            --verified-dictionaries \
+            --jobs 4 \
+            --output "dist/reloq-c-android-${{ matrix.tag }}-wideband.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reloq-c-android-${{ matrix.tag }}-wideband
+          path: dist/reloq-c-android-${{ matrix.tag }}-wideband.apk
+          compression-level: 0
+          retention-days: 14

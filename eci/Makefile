@@ -20,7 +20,7 @@ ANDROID_CC ?= aarch64-linux-android26-clang
 ANDROID_AR ?= llvm-ar
 ANDROID_BUILD ?= build/android-arm64
 # NDK r30's complex.h expands the standard I macro to an imaginary literal.
-ANDROID_CFLAGS := $(CFLAGS) -fsigned-char -Wno-c2y-extensions -Wno-c2x-extensions -Wno-gnu-imaginary-constant
+ANDROID_CFLAGS := $(CFLAGS) -fsigned-char -Wno-unknown-warning-option -Wno-c2y-extensions -Wno-c2x-extensions -Wno-gnu-imaginary-constant
 # Keep component-test archives inexpensive; optimize the shipped provider
 # across translation units, including its many small C rule primitives.
 PROVIDER_OPT ?= -O3
@@ -31,7 +31,7 @@ PROVIDER_LTO ?= -flto=4
 PROVIDER_LINK := $(PROVIDER_OPT) $(PROVIDER_LTO) -fno-strict-aliasing -ffp-contract=off
 RULES61 := ../vendor/openevv61/build/release/libreloq61.a
 RULES61_WIN := ../vendor/openevv61/$(WINDOWS_RULE_BUILD)/libreloq61.a
-RULES61_ANDROID := ../vendor/openevv61/build/android-arm64/libreloq61.a
+RULES61_ANDROID ?= ../vendor/openevv61/$(ANDROID_BUILD)/libreloq61.a
 RULES61_SOURCES := $(wildcard ../vendor/openevv61/src/*.c ../vendor/openevv61/src/*.h ../vendor/openevv61/src/*/*.c ../vendor/openevv61/src/*/*/*.c ../vendor/openevv61/src/*/*.h ../vendor/openevv61/src/*/*/*.h ../vendor/openevv61/include/*.h ../vendor/openevv61/lang/*/*.c ../vendor/openevv61/lang/*/*.h) ../vendor/openevv61/Makefile.native
 RULES61_SOURCES += $(wildcard ../vendor/openevv61/rom/*/*.c ../vendor/openevv61/rom/*/*.h ../vendor/openevv61/rom/*/*.inc)
 RULES61_SOURCES += ../src/reloq_voice_filter.c ../include/reloq_voice_filter.h
@@ -55,7 +55,7 @@ $(RULES61): $(RULES61_SOURCES)
 $(RULES61_WIN): $(RULES61_SOURCES)
 	$(MAKE) -C ../vendor/openevv61 -f Makefile.native BUILD=$(WINDOWS_RULE_BUILD) OPT='$(PROVIDER_OPT) $(PROVIDER_LTO)' RULE_OPT='$(PROVIDER_RULE_OPT)' PORT=win32 CC=$(WINDOWS_CC) AR=$(patsubst %gcc-posix,%gcc-ar-posix,$(patsubst %gcc,%gcc-ar,$(WINDOWS_CC)))
 $(RULES61_ANDROID): $(RULES61_SOURCES)
-	$(MAKE) -C ../vendor/openevv61 -f Makefile.native BUILD='$(abspath $(dir $(RULES61_ANDROID)))' OPT='-O2 -fsigned-char' RULE_OPT='$(PROVIDER_RULE_OPT)' PORT=posix CC=$(ANDROID_CC) AR=$(ANDROID_AR)
+	$(MAKE) -C ../vendor/openevv61 -f Makefile.native BUILD='$(abspath $(dir $(RULES61_ANDROID)))' OPT='$(PROVIDER_OPT) -fsigned-char $(ANDROID_EXTRA_CFLAGS)' RULE_OPT='$(PROVIDER_RULE_OPT)' PORT=posix CC="$(ANDROID_CC)" AR="$(ANDROID_AR)"
 libreloq_eci.so test_reloq_eci: $(RULES61)
 $(WINDOWS_OUTPUT): $(RULES61_WIN)
 libreloq_eci.so test_reloq_eci $(WINDOWS_OUTPUT): Makefile
@@ -102,6 +102,12 @@ $(ANDROID_BUILD)/reloq_jni.o: ../android/native/reloq_jni.c ../include/reloq_eci
 	$(ANDROID_CC) $(ANDROID_CFLAGS) $(SECTIONS) -fPIC -fvisibility=hidden -I../include -c $< -o $@
 libreloq_android.so: $(ANDROID_OBJECTS) $(ANDROID_BUILD)/reloq_jni.o $(RULES61_ANDROID)
 	$(ANDROID_CC) -shared $^ -Wl,--gc-sections,--no-undefined,-z,max-page-size=16384 -lm -o $@
+EVV_JNI_SRC ?= ../../openevv-main/free-eloquence-tts-main/app/src/main/cpp/evv_jni.c
+$(ANDROID_BUILD)/evv_jni.o: $(EVV_JNI_SRC) ../include/reloq_eci.h ../include/reloq_ssml.h ../include/reloq_unicode.h
+	@mkdir -p $(dir $@)
+	$(ANDROID_CC) $(ANDROID_CFLAGS) -D_POSIX_C_SOURCE=200809L $(SECTIONS) -fPIC -fvisibility=hidden -I../include -c $< -o $@
+libevvjni.so: $(ANDROID_OBJECTS) $(ANDROID_BUILD)/evv_jni.o $(RULES61_ANDROID)
+	$(ANDROID_CC) -shared $^ -Wl,--gc-sections,--exclude-libs,ALL,--strip-all,--no-undefined,-z,max-page-size=16384 -lm -llog -o $@
 build/posix/%.o: ../src/%.c $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SECTIONS) -ffp-contract=off -fPIC -fvisibility=hidden -I../include -c $< -o $@

@@ -229,10 +229,11 @@ def main() -> None:
     parser.add_argument("--dll", type=Path,
                         help="the engine library (default: eci/eci.dll or eci/libreloq_eci.so)")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--no-refresh-dictionaries", action="store_true", help="Use local community dictionaries")
     args = parser.parse_args()
     library = args.dll or ROOT / "eci" / PLATFORMS[args.platform][1]
     output = args.output or addon_output(addon_version(), args.platform)
-    print(build(output, library, platform=args.platform))
+    print(build(output, library, refresh_dictionaries=not args.no_refresh_dictionaries, platform=args.platform))
 
 
 if __name__ == "__main__":

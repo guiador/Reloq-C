@@ -36,7 +36,7 @@ from synthDriverHandler import (SynthDriver as BaseSynthDriver, VoiceInfo, Langu
 from ._reloq_eci_direct import (DirectEciEngine, EciBreak, READ_EMOJI, PAUSE_NATIVE, PAUSE_PERIOD, EciIndex, EciPitch, EciPitchHz, EciProsody, EciLanguage, EciText, EciCapitalWord, NATIVE_VOLUME,
                                 NATIVE_SPEED, NATIVE_WPM, NATIVE_PITCH, NATIVE_INFLECTION, PROCESS_TAGS,
                                 PAUSE_MODE, HEAD_SIZE, ROUGHNESS, BREATHINESS, GENDER, SAMPLE_RATES,
-                                DICTIONARY, PHRASE_PREDICTION, ORIGINAL_QUESTIONS, MELLOW_MODE, ORIGINAL_ACOUSTIC_CLOCK, PITCH_DECLINATION, REPEAT_COUNTS, NUMBER_READING, DIGIT_THRESHOLD, WORD_SEGMENTATION, CAMEL_CASE, CAMEL_IGNORE_DICTIONARY,
+                                DICTIONARY, PHRASE_PREDICTION, ORIGINAL_QUESTIONS, MELLOW_MODE, WIDEBAND_SPLIT, ORIGINAL_ACOUSTIC_CLOCK, PITCH_DECLINATION, REPEAT_COUNTS, NUMBER_READING, DIGIT_THRESHOLD, WORD_SEGMENTATION, CAMEL_CASE, CAMEL_IGNORE_DICTIONARY,
                                 EQ_LOW, EQ_MID, EQ_HIGH, EQ_FILTER_BASE, EQ_FILTER_COUNT, EQ_FILTER_STRIDE, PITCH_HZ)
 from ._reloq_eci_transport import DictionaryStartupError, EciTextTransport
 from ._reloq_dictionary_manager import DictionaryManager as CommunityDictionaries, DictionarySource
@@ -385,6 +385,7 @@ class SynthDriver(BaseSynthDriver):
         BooleanDriverSetting("_nativePauseDefaults", _("Never"), defaultVal=True),
         DriverSetting("sampleRate", _("&Sample rate"), defaultVal="1"),
         BooleanDriverSetting("mellowMode", _("&Mellow mode (16 kHz and above)"), defaultVal=False),
+        BooleanDriverSetting("widebandSplit", _("&Wideband split-band (OpenEVV style, 16 kHz+)"), defaultVal=False),
         NumericDriverSetting("_acousticClockMask", _("Per-language acoustic timing"),
                              defaultVal=ACOUSTIC_CLOCK_DEFAULT, minVal=0, maxVal=ACOUSTIC_CLOCK_MAX),
         # Hidden from NVDA's automatic slider panel. The dedicated Eloquence
@@ -451,6 +452,7 @@ class SynthDriver(BaseSynthDriver):
         self._originalQuestions = False
         self._pitchDeclination = 100
         self._mellowMode = False
+        self._widebandSplit = False
         self._acoustic_clocks = ACOUSTIC_CLOCK_DEFAULT
         self._eqEnabled = False
         self._eqPreset = 0
@@ -518,6 +520,7 @@ class SynthDriver(BaseSynthDriver):
         self._transport.set_parameter(ORIGINAL_QUESTIONS, 0)
         self._transport.set_parameter(PITCH_DECLINATION, 100)
         self._transport.set_parameter(MELLOW_MODE, 0)
+        self._transport.set_parameter(WIDEBAND_SPLIT, 0)
         self._transport.set_acoustic_clocks(self._acoustic_clocks)
         manager = self.dictionary_manager()
         # Start monitoring the installed dictionaries and selected own files.
@@ -1389,6 +1392,18 @@ class SynthDriver(BaseSynthDriver):
             self._transport.set_parameter(MELLOW_MODE, int(enable))
             self._mellowMode = enable
 
+    def _get_widebandSplit(self):
+        return self._widebandSplit
+
+    def _set_widebandSplit(self, enable):
+        if not isinstance(enable, bool):
+            raise ValueError("widebandSplit must be boolean")
+        with self._submit_lock:
+            if self._terminating or self._widebandSplit == enable:
+                return
+            self._transport.set_parameter(WIDEBAND_SPLIT, int(enable))
+            self._widebandSplit = enable
+
     def _get_pitchDeclination(self):
         return self._pitchDeclination
 
@@ -1677,6 +1692,7 @@ class SynthDriver(BaseSynthDriver):
                 (ORIGINAL_QUESTIONS, int(self._originalQuestions)),
                 (PITCH_DECLINATION, self._pitchDeclination),
                 (MELLOW_MODE, int(self._mellowMode)),
+                (WIDEBAND_SPLIT, int(self._widebandSplit)),
             ) + (((PITCH_HZ, self._pitchHertz),) if self._pitchInHertz else ()))
             self._selectedLanguage, self._voice = selected, voice
         self._refresh_clock_checkbox()

@@ -20,7 +20,7 @@ def data_offset(stream, entry):
     return entry.header_offset+30+name+extra
 
 
-MACHINES={"arm64-v8a":183,"x86_64":62}
+MACHINES={"arm64-v8a":183,"armeabi-v7a":40,"x86_64":62}
 
 
 def verify_apk(path,abi="arm64-v8a"):
@@ -34,9 +34,22 @@ def verify_apk(path,abi="arm64-v8a"):
         if not apk.read("classes.dex").startswith(b"dex\n"):
             raise ValueError("missing DEX code")
         native=apk.getinfo(f"lib/{abi}/libreloq_android.so")
+        data=apk.read(native)
+        if abi=="armeabi-v7a":
+            if data[:6]!=b"\x7fELF\x01\x01" or struct.unpack_from("<H",data,18)[0]!=MACHINES[abi]:
+                raise ValueError(f"native library is not little-endian ELF32 {abi}")
+            at=struct.unpack_from("<I",data,28)[0]
+            size,count=struct.unpack_from("<HH",data,42)
+            loads=0
+            for i in range(count):
+                kind=struct.unpack_from("<I",data,at+i*size)[0]
+                if kind==1:
+                    loads+=1
+            if not loads:raise ValueError("no native LOAD segments")
+            print(f"APK install rules: stored resources.arsc at {offset}, 4-byte alignment and {abi} ELF32 passed")
+            return
         if native.compress_type==zipfile.ZIP_STORED and data_offset(stream,native)%16384:
             raise ValueError(f"uncompressed {abi} library is not 16-KiB ZIP aligned")
-        data=apk.read(native)
         if data[:6]!=b"\x7fELF\x02\x01" or struct.unpack_from("<H",data,18)[0]!=MACHINES[abi]:
             raise ValueError(f"native library is not little-endian ELF64 {abi}")
         at=struct.unpack_from("<Q",data,32)[0]

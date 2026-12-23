@@ -36,7 +36,7 @@ $(filter $(BUILD)/lang/%,$(OBJECTS)): Makefile.native
 HEADERS := $(foreach d,$(DIRS),$(wildcard $(d)/*.h)) $(wildcard include/*.h) $(foreach lang,$(LANGUAGES),$(wildcard lang/$(lang)/*.h))
 HEADERS += ../../include/reloq_voice_filter.h
 HEADERS += ../../include/reloq_voice_controls.h
-CFLAGS_NATIVE := $(OPT) $(if $(filter posix,$(PORT)),-fPIC) -std=gnu11 -fno-strict-aliasing -ffp-contract=off -fvisibility=hidden -ffunction-sections -fdata-sections -MMD -MP -DEVV_ARENA=1 -DEVV_NO_BYTECODE -DEVV_ROM_JAJP $(INCLUDES)
+CFLAGS_NATIVE := $(OPT) $(if $(filter posix,$(PORT)),-fPIC) -std=gnu11 -fsigned-char -fno-strict-aliasing -ffp-contract=off -fvisibility=hidden -ffunction-sections -fdata-sections -MMD -MP -DEVV_ARENA=1 -DEVV_NO_BYTECODE -DEVV_ROM_JAJP $(INCLUDES)
 CFLAGS_NATIVE += $(if $(filter 1,$(RULE_DIAGNOSTICS)),-DEVV_RULE_DIAGNOSTICS=1)
 CFLAGS_NATIVE += $(if $(filter 1,$(PARAMETERS_ONLY)),-DRELOQ61_PARAMETERS_ONLY=1)
 .PHONY: all clean
@@ -77,7 +77,7 @@ $(BUILD)/libreloq61.a: $(OBJECTS)
 # Native Windows limits one command line to 32767 characters; the object list
 # is longer. A response file avoids that without changing other hosts' builds.
 ifeq ($(OS),Windows_NT)
-	$(file >$@.rsp,$(OBJECTS))
+	$(file >$@.rsp,$(patsubst /c/%,C:/%,$(OBJECTS)))
 	$(AR) rcs $@ @$@.rsp
 else
 	$(AR) rcs $@ $(OBJECTS)

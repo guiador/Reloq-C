@@ -1,5 +1,6 @@
 #include "reloq_session.h"
 #include "reloq_core_internal.h"
+#include "reloq_wideband.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -74,6 +75,8 @@ struct reloq_session {
     reloq_epoch_atomic active_epoch;
     unsigned high_rate_profile;
     int mellow_mode;
+    int wideband_split;
+    struct reloq_wideband *wideband;
     int text_loudness;
     float linear_gain;
     double text_peak_gain;
@@ -84,7 +87,7 @@ struct reloq_session {
 float reloq_session_sample_rate(const struct reloq_session *s)
 { return s ? s->config.sample_rate : 0; }
 int reloq_session_float_volume(const struct reloq_session *s)
-{return s&&(s->text_loudness||(s->high_rate_profile&&s->config.sample_rate>=16000&&s->config.glottal_reference_rate>0));}
+{return s&&(s->text_loudness||(s->wideband_split&&s->config.sample_rate>11025.0f)||(s->high_rate_profile&&s->config.sample_rate>=16000&&s->config.glottal_reference_rate>0));}
 int reloq_session_text_loudness(struct reloq_session *s,int enabled)
 {
     if(!s||(enabled!=0&&enabled!=1))return RELOQ_SESSION_INVALID;
@@ -108,6 +111,17 @@ int reloq_session_mellow_mode(struct reloq_session *s,int enabled)
     s->mellow_mode=enabled;return RELOQ_SESSION_OK;
 }
 
+int reloq_session_wideband_split(struct reloq_session *s, int enabled)
+{
+    if (!s || (enabled != 0 && enabled != 1)) return RELOQ_SESSION_INVALID;
+    s->wideband_split = enabled;
+    if (!enabled && s->wideband) {
+        reloq_wideband_destroy(s->wideband);
+        s->wideband = NULL;
+    }
+    return RELOQ_SESSION_OK;
+}
+
 int reloq_session_source_levels(struct reloq_session *s,long source,
     long av,long ah,long af,unsigned reference_formants)
 {
@@ -119,6 +133,9 @@ int reloq_session_source_levels(struct reloq_session *s,long source,
     s->frame_state.noise.af_trim=af;
     s->frame_state.av_trim=av;
     s->frame_state.reference_formants=reference_formants;
+    if (s->wideband)
+        (void)reloq_wideband_set_source_levels(
+            s->wideband, source, av, ah, af, reference_formants);
     return RELOQ_SESSION_OK;
 }
 
@@ -319,6 +336,7 @@ struct reloq_session *reloq_session_create(
 void reloq_session_destroy(struct reloq_session *session)
 {
     if (!session) return;
+    reloq_wideband_destroy(session->wideband);
     free_buffers(&session->buffers);
     free(session);
 }
@@ -357,6 +375,17 @@ int reloq_session_reset(struct reloq_session *session)
     session->text_started=0;
     next.noise_transfer.trial_profile=classic;
     session->frame_state = next;
+    if (session->wideband_split && c->sample_rate > 11025.0f) {
+        if (!session->wideband) {
+            session->wideband = reloq_wideband_create(c);
+            if (!session->wideband) return RELOQ_SESSION_MEMORY;
+        } else if (reloq_wideband_reset(session->wideband)) {
+            return RELOQ_SESSION_RENDER;
+        }
+    } else if (session->wideband) {
+        reloq_wideband_destroy(session->wideband);
+        session->wideband = NULL;
+    }
     epoch_store(&session->active_epoch, generation);
     return RELOQ_SESSION_OK;
 }
@@ -382,6 +411,28 @@ int reloq_session_render_frames(struct reloq_session *session,
         return RELOQ_SESSION_INVALID;
     for (size_t i = 0; i < count; ++i) {
         if (reloq_session_cancelled(session)) return RELOQ_SESSION_CANCELLED;
+        if (session->wideband) {
+            size_t out_cap = reloq_wideband_output_capacity(
+                session->wideband, session->config.max_frame_samples);
+            int reserved = reserve_buffers(&session->buffers, out_cap);
+            if (reserved != RELOQ_SESSION_OK) return reserved;
+            size_t written = 0;
+            struct reloq_session_buffers *b = &session->buffers;
+            if (reloq_wideband_render(session->wideband, &frames[i],
+                                      b->output, b->capacity, &written))
+                return RELOQ_SESSION_RENDER;
+            if (reloq_session_cancelled(session)) return RELOQ_SESSION_CANCELLED;
+            if (written) {
+                int converted = output_pcm(session, written);
+                if (converted != RELOQ_SESSION_OK) return converted;
+                if (reloq_session_cancelled(session)) return RELOQ_SESSION_CANCELLED;
+                int delivered = sink(context, b->pcm, written);
+                if (delivered) return RELOQ_SESSION_SINK;
+            }
+            if (frames_completed) ++*frames_completed;
+            if (reloq_session_cancelled(session)) return RELOQ_SESSION_CANCELLED;
+            continue;
+        }
         long samples = reloq_core_frame_sample_count(
             frames[i].noise.duration_ms, session->config.duration_scale,
             session->frame_state.noise.clock.samples_per_millisecond);
@@ -406,4 +457,28 @@ int reloq_session_render_frames(struct reloq_session *session,
         if (reloq_session_cancelled(session)) return RELOQ_SESSION_CANCELLED;
     }
     return RELOQ_SESSION_OK;
+}
+
+int reloq_session_flush(struct reloq_session *session,
+                        reloq_session_pcm_sink sink, void *context)
+{
+    if (!session) return RELOQ_SESSION_INVALID;
+    if (!session->wideband) return RELOQ_SESSION_OK;
+    if (!sink) return RELOQ_SESSION_INVALID;
+    if (reloq_session_cancelled(session)) return RELOQ_SESSION_CANCELLED;
+    size_t out_cap = reloq_wideband_output_capacity(
+        session->wideband, session->config.max_frame_samples);
+    int reserved = reserve_buffers(&session->buffers, out_cap);
+    if (reserved != RELOQ_SESSION_OK) return reserved;
+    size_t written = 0;
+    struct reloq_session_buffers *b = &session->buffers;
+    if (reloq_wideband_flush(session->wideband, b->output, b->capacity,
+                             &written))
+        return RELOQ_SESSION_RENDER;
+    if (!written) return RELOQ_SESSION_OK;
+    if (reloq_session_cancelled(session)) return RELOQ_SESSION_CANCELLED;
+    int converted = output_pcm(session, written);
+    if (converted != RELOQ_SESSION_OK) return converted;
+    if (reloq_session_cancelled(session)) return RELOQ_SESSION_CANCELLED;
+    return sink(context, b->pcm, written) ? RELOQ_SESSION_SINK : RELOQ_SESSION_OK;
 }
